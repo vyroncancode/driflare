@@ -1,8 +1,17 @@
 "use client";
 
+async function requestError(response: Response): Promise<Error> {
+  const detail = await response.json().catch(() => null);
+  return new Error(
+    detail && typeof detail === "object" && "error" in detail
+      ? String((detail as { error: unknown }).error)
+      : `Request failed (${response.status})`,
+  );
+}
+
 export async function apiGet<T>(url: string): Promise<T> {
   const response = await fetch(url, { cache: "no-store" });
-  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  if (!response.ok) throw await requestError(response);
   return (await response.json()) as T;
 }
 
@@ -16,14 +25,7 @@ export async function apiSend<T>(
     headers: { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (!response.ok) {
-    const detail = await response.json().catch(() => null);
-    throw new Error(
-      detail && typeof detail === "object" && "error" in detail
-        ? String((detail as { error: unknown }).error)
-        : `Request failed (${response.status})`,
-    );
-  }
+  if (!response.ok) throw await requestError(response);
   return (await response.json()) as T;
 }
 
