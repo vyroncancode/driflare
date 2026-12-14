@@ -95,7 +95,7 @@ export function LoveButton({ slug }: { slug: string }) {
         {loved ? "Loved" : "This is useful"}
         {loves !== null && <span className="mono text-[11.5px] opacity-70">{loves}</span>}
       </button>
-      {voteError && <p className="mt-1 text-[12px] text-red-700 dark:text-red-200" role="alert">{voteError}</p>}
+      {voteError && <span className="sr-only" role="status">{voteError}</span>}
     </div>
   );
 }

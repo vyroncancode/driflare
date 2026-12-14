@@ -14,8 +14,7 @@ const primaryNav = [
   { href: "/productivity", label: "Productivity" },
   { href: "/developers", label: "Developers" },
   { href: "/education", label: "Education" },
-  { href: "/feedback", label: "Feedback" },
-  { href: "/blog", label: "Blog" },
+  { href: "/saved", label: "Saved" },
   { href: "/about", label: "About" },
 ];
 

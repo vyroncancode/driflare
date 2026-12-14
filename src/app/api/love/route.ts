@@ -10,7 +10,16 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const slug = new URL(request.url).searchParams.get("slug");
   const { sessionId } = await getSessionId();
-  if (!slug || !toolMap.has(slug)) {
+  if (!slug) {
+    const saved = await db
+      .select({ slug: toolLoves.slug })
+      .from(toolLoves)
+      .where(eq(toolLoves.sessionId, sessionId));
+    return NextResponse.json({
+      slugs: [...new Set(saved.map((row) => row.slug).filter((savedSlug) => toolMap.has(savedSlug)))],
+    });
+  }
+  if (!toolMap.has(slug)) {
     return NextResponse.json({ error: "Unknown tool" }, { status: 400 });
   }
   const [total] = await db.select({ value: count() }).from(toolLoves).where(eq(toolLoves.slug, slug));
