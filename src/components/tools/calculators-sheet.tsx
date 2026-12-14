@@ -1,8 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import { CopyButton, Field, Notice, Segmented, Stat } from "@/components/ui";
 import { Icon } from "@/components/icons";
+import { FractionDisplay } from "@/components/fraction-display";
 
 type Row = { id: string; n: string; d: string; op: "+" | "-" | "×" | "÷" };
 
@@ -33,34 +35,35 @@ export function FractionSheet() {
     { id: uid(), n: "1", d: "6", op: "+" },
   ]);
   const [showWorking, setShowWorking] = useState(true);
-  const [result, setResult] = useState<{ text: string; decimal: number; steps: string[] } | null>(null);
+  const [result, setResult] = useState<{ numerator: number; denominator: number; decimal: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const columns = rows.length;
 
   function update(id: string, changes: Partial<Row>) {
     setRows(rows.map((row) => (row.id === id ? { ...row, ...changes } : row)));
+    setResult(null);
+    setError(null);
   }
 
   function addRow() {
     setRows([...rows, { id: uid(), n: "", d: "", op: "+" }]);
+    setResult(null);
   }
 
   function calculate() {
-    const steps: string[] = [];
     let numerator = Number(rows[0]?.n);
     let denominator = Number(rows[0]?.d);
-    if (!Number.isFinite(numerator) || !Number.isFinite(denominator) || denominator === 0) {
+    if (!rows[0]?.n.trim() || !rows[0]?.d.trim() || !Number.isSafeInteger(numerator) || !Number.isSafeInteger(denominator) || denominator === 0) {
       setError("Fill in a numerator and a non-zero denominator for the first fraction.");
       setResult(null);
       return;
     }
-    steps.push(`Start with ${numerator}/${denominator}`);
     for (let index = 1; index < rows.length; index += 1) {
       const row = rows[index];
       const nextN = Number(row.n);
       const nextD = Number(row.d);
-      if (!Number.isFinite(nextN) || !Number.isFinite(nextD) || nextD === 0) {
+      if (!row.n.trim() || !row.d.trim() || !Number.isSafeInteger(nextN) || !Number.isSafeInteger(nextD) || nextD === 0) {
         setError(`Fraction ${index + 1} needs a numerator and a non-zero denominator.`);
         setResult(null);
         return;
@@ -68,7 +71,6 @@ export function FractionSheet() {
       if (row.op === "+") {
         numerator = numerator * nextD + nextN * denominator;
         denominator = denominator * nextD;
-        steps.push(`${row.op} ${nextN}/${nextD} → (${numerator - nextN * denominator})/${denominator} before simplifying`);
       } else if (row.op === "-") {
         numerator = numerator * nextD - nextN * denominator;
         denominator = denominator * nextD;
@@ -84,13 +86,15 @@ export function FractionSheet() {
         setResult(null);
         return;
       }
+      if (!Number.isSafeInteger(numerator) || !Number.isSafeInteger(denominator)) {
+        setError("The numbers are too large to calculate safely. Try smaller values.");
+        setResult(null);
+        return;
+      }
     }
     const simple = simplify(numerator, denominator);
-    const text = formatFraction(simple.n, simple.d);
-    steps.push(`Raw result ${numerator}/${denominator}`);
-    steps.push(`Divided both parts by ${gcd(numerator, denominator)} → ${text}`);
     setError(null);
-    setResult({ text, decimal: simple.n / simple.d, steps });
+    setResult({ numerator: simple.n, denominator: simple.d, decimal: simple.n / simple.d });
   }
 
   const preview = useMemo(
@@ -114,7 +118,11 @@ export function FractionSheet() {
             <button
               type="button"
               className="btn btn-ghost btn-sm"
-              onClick={() => setRows([{ id: uid(), n: "", d: "", op: "+" }])}
+              onClick={() => {
+                setRows([{ id: uid(), n: "", d: "", op: "+" }]);
+                setResult(null);
+                setError(null);
+              }}
             >
               Clear sheet
             </button>
@@ -160,7 +168,10 @@ export function FractionSheet() {
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm mt-2 w-full !px-1 text-[11.5px]"
-                  onClick={() => setRows(rows.filter((entry) => entry.id !== row.id))}
+                  onClick={() => {
+                    setRows(rows.filter((entry) => entry.id !== row.id));
+                    setResult(null);
+                  }}
                   disabled={rows.length === 1}
                 >
                   Remove
@@ -202,21 +213,32 @@ export function FractionSheet() {
         <div className="grid gap-5 lg:grid-cols-[1fr_1fr]">
           <div className="panel p-5">
             <p className="text-[12.5px] uppercase tracking-[0.06em] text-ink-muted">Result</p>
-            <p className="mono mt-2 text-[38px] leading-none">{result.text}</p>
-            <p className="mono mt-2 text-[13px] text-ink-muted">= {result.decimal.toFixed(6)}</p>
+            <div className="mt-3 flex min-h-20 items-center justify-center text-[36px] font-medium">
+              <FractionDisplay numerator={result.numerator} denominator={result.denominator} mixed />
+            </div>
+            <p className="mt-2 text-center text-[13px] text-ink-muted">≈ {result.decimal.toFixed(6)}</p>
             <div className="mt-4 flex flex-wrap gap-2">
-              <CopyButton value={result.text} label="Copy fraction" />
+              <CopyButton value={formatFraction(result.numerator, result.denominator)} label="Copy fraction" />
               <CopyButton value={result.decimal.toFixed(6)} label="Copy decimal" />
             </div>
           </div>
           {showWorking && (
             <div className="panel p-5">
               <p className="text-[12.5px] uppercase tracking-[0.06em] text-ink-muted">Working</p>
-              <ol className="mono mt-2 grid gap-1.5 text-[12.5px] text-ink-soft">
-                {result.steps.map((step) => (
-                  <li key={step} className="break-words">{step}</li>
+              <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-4 text-[21px] text-ink-soft">
+                {rows.map((row, index) => (
+                  <span key={row.id} className="inline-flex items-center gap-3">
+                    {index > 0 && <span>{row.op}</span>}
+                    <FractionDisplay
+                      numerator={Number(row.n) * (Number(row.d) < 0 ? -1 : 1)}
+                      denominator={Math.abs(Number(row.d))}
+                    />
+                  </span>
                 ))}
-              </ol>
+                <span>=</span>
+                <FractionDisplay numerator={result.numerator} denominator={result.denominator} mixed />
+              </div>
+              <p className="mt-4 text-[12.5px] text-ink-muted">The answer is reduced to its simplest form.</p>
             </div>
           )}
         </div>
@@ -502,76 +524,299 @@ export function TriangleCalculator() {
 
 /* ----------------------------------------------------------------- matrix */
 
-function parseMatrix(text: string): number[][] {
-  return text
-    .trim()
-    .split("\n")
-    .map((line) => line.split(/[\s,]+/).map(Number).filter((value) => Number.isFinite(value)))
-    .filter((row) => row.length > 0);
+type MatrixCells = string[][];
+type NumericMatrix = number[][];
+type MatrixOperation = "add" | "subtract" | "multiply" | "transpose" | "determinant" | "inverse" | "solve";
+const MAX_MATRIX_DIMENSION = 20;
+
+function resizeMatrix(matrix: MatrixCells, rows: number, columns: number): MatrixCells {
+  return Array.from({ length: rows }, (_, row) =>
+    Array.from({ length: columns }, (_, column) => matrix[row]?.[column] ?? ""),
+  );
+}
+
+function MatrixBracket({ children, label }: { children: ReactNode; label?: string }) {
+  return (
+    <div className="inline-flex items-stretch gap-2" role="group" aria-label={label}>
+      <span aria-hidden className="w-2 rounded-l-sm border-y-2 border-l-2 border-ink-soft" />
+      {children}
+      <span aria-hidden className="w-2 rounded-r-sm border-y-2 border-r-2 border-ink-soft" />
+    </div>
+  );
+}
+
+function MatrixEditor({
+  label,
+  values,
+  onChange,
+  onResize,
+}: {
+  label: string;
+  values: MatrixCells;
+  onChange: (row: number, column: number, value: string) => void;
+  onResize: (rows: number, columns: number) => void;
+}) {
+  const rows = values.length;
+  const columns = values[0]?.length ?? 0;
+  return (
+    <section className="rounded-lg border border-line p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-[13.5px] font-medium">{label}</h3>
+        <div className="flex items-center gap-2 text-[12px] text-ink-muted">
+          <label>
+            <span className="sr-only">{label} rows</span>
+            <select className="select !py-1" value={rows} onChange={(event) => onResize(Number(event.target.value), columns)} aria-label={`${label} rows`}>
+              {Array.from({ length: MAX_MATRIX_DIMENSION }, (_, index) => index + 1).map((count) => <option key={count} value={count}>{count} rows</option>)}
+            </select>
+          </label>
+          <label>
+            <span className="sr-only">{label} columns</span>
+            <select className="select !py-1" value={columns} onChange={(event) => onResize(rows, Number(event.target.value))} aria-label={`${label} columns`}>
+              {Array.from({ length: MAX_MATRIX_DIMENSION }, (_, index) => index + 1).map((count) => <option key={count} value={count}>{count} columns</option>)}
+            </select>
+          </label>
+        </div>
+      </div>
+      <div className="mt-3 overflow-x-auto pb-1">
+        <MatrixBracket label={`${label} matrix`}>
+          <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${columns}, minmax(3.25rem, 4rem))` }}>
+            {values.flatMap((row, rowIndex) =>
+              row.map((value, columnIndex) => (
+                <input
+                  key={`${rowIndex}-${columnIndex}`}
+                  className="input mono !px-1 text-center"
+                  type="number"
+                  step="any"
+                  inputMode="decimal"
+                  value={value}
+                  onChange={(event) => onChange(rowIndex, columnIndex, event.target.value)}
+                  aria-label={`${label}, row ${rowIndex + 1}, column ${columnIndex + 1}`}
+                />
+              )),
+            )}
+          </div>
+        </MatrixBracket>
+      </div>
+    </section>
+  );
+}
+
+function determinant(matrix: NumericMatrix): number {
+  const size = matrix.length;
+  const values = matrix.map((row) => [...row]);
+  let result = 1;
+  for (let column = 0; column < size; column += 1) {
+    let pivot = column;
+    for (let row = column + 1; row < size; row += 1) {
+      if (Math.abs(values[row][column]) > Math.abs(values[pivot][column])) pivot = row;
+    }
+    if (Math.abs(values[pivot][column]) < 1e-12) return 0;
+    if (pivot !== column) {
+      [values[pivot], values[column]] = [values[column], values[pivot]];
+      result *= -1;
+    }
+    const pivotValue = values[column][column];
+    result *= pivotValue;
+    for (let row = column + 1; row < size; row += 1) {
+      const factor = values[row][column] / pivotValue;
+      for (let index = column + 1; index < size; index += 1) values[row][index] -= factor * values[column][index];
+    }
+  }
+  return result;
+}
+
+function inverse(matrix: NumericMatrix): NumericMatrix | null {
+  const size = matrix.length;
+  const values = matrix.map((row, index) => [...row, ...Array.from({ length: size }, (_, column) => Number(index === column))]);
+  for (let column = 0; column < size; column += 1) {
+    let pivot = column;
+    for (let row = column + 1; row < size; row += 1) {
+      if (Math.abs(values[row][column]) > Math.abs(values[pivot][column])) pivot = row;
+    }
+    if (Math.abs(values[pivot][column]) < 1e-12) return null;
+    [values[pivot], values[column]] = [values[column], values[pivot]];
+    const divisor = values[column][column];
+    values[column] = values[column].map((value) => value / divisor);
+    for (let row = 0; row < size; row += 1) {
+      if (row === column) continue;
+      const factor = values[row][column];
+      values[row] = values[row].map((value, index) => value - factor * values[column][index]);
+    }
+  }
+  return values.map((row) => row.slice(size));
+}
+
+function solveSystem(matrix: NumericMatrix, constants: NumericMatrix): NumericMatrix | null {
+  const size = matrix.length;
+  const values = matrix.map((row, index) => [...row, constants[index][0]]);
+  for (let column = 0; column < size; column += 1) {
+    let pivot = column;
+    for (let row = column + 1; row < size; row += 1) {
+      if (Math.abs(values[row][column]) > Math.abs(values[pivot][column])) pivot = row;
+    }
+    if (Math.abs(values[pivot][column]) < 1e-12) return null;
+    [values[pivot], values[column]] = [values[column], values[pivot]];
+    const divisor = values[column][column];
+    values[column] = values[column].map((value) => value / divisor);
+    for (let row = 0; row < size; row += 1) {
+      if (row === column) continue;
+      const factor = values[row][column];
+      values[row] = values[row].map((value, index) => value - factor * values[column][index]);
+    }
+  }
+  return values.map((row) => [row[size]]);
+}
+
+function displayNumber(value: number): string {
+  const rounded = Number(value.toFixed(6));
+  return Object.is(rounded, -0) ? "0" : String(rounded);
 }
 
 export function MatrixCalculator() {
-  const [left, setLeft] = useState("1 2\n3 4");
-  const [right, setRight] = useState("5 6\n7 8");
-  const [op, setOp] = useState<"+" | "-" | "×">("×");
+  const [left, setLeft] = useState<MatrixCells>([["1", "2"], ["3", "4"]]);
+  const [right, setRight] = useState<MatrixCells>([["5", "6"], ["7", "8"]]);
+  const [operation, setOperation] = useState<MatrixOperation>("multiply");
+  const needsRight = ["add", "subtract", "multiply", "solve"].includes(operation);
 
-  const A = useMemo(() => parseMatrix(left), [left]);
-  const B = useMemo(() => parseMatrix(right), [right]);
+  const updateCell = (which: "left" | "right", row: number, column: number, value: string) => {
+    const setter = which === "left" ? setLeft : setRight;
+    setter((matrix) => matrix.map((cells, rowIndex) => rowIndex === row
+      ? cells.map((cell, columnIndex) => columnIndex === column ? value : cell)
+      : cells));
+  };
+  const resize = (which: "left" | "right", rows: number, columns: number) => {
+    const setter = which === "left" ? setLeft : setRight;
+    setter((matrix) => resizeMatrix(matrix, rows, columns));
+  };
 
-  const result = useMemo(() => {
-    if (!A.length || !B.length) return { error: "Enter both matrices.", output: "" };
-    if (op === "×") {
-      if (A[0].length !== B.length) return { error: "For multiplication, the columns of A must equal the rows of B.", output: "" };
-      const rows = A.map((row) =>
-        B[0].map((_, columnIndex) => row.reduce((sum, value, index) => sum + value * B[index][columnIndex], 0)),
-      );
-      return { error: null, output: rows.map((row) => row.join("  ")).join("\n") };
+  const parsed = useMemo(() => {
+    const parse = (cells: MatrixCells): { values?: NumericMatrix; error?: string } => {
+      const values = cells.map((row) => row.map(Number));
+      if (cells.some((row) => row.some((value) => value.trim() === "" || !Number.isFinite(Number(value))))) {
+        return { error: "Fill every visible cell with a valid number." };
+      }
+      return { values };
+    };
+    return { A: parse(left), B: parse(right) };
+  }, [left, right]);
+
+  const result = useMemo((): { error: string | null; matrix?: NumericMatrix; scalar?: number } => {
+    const A = parsed.A.values;
+    const B = parsed.B.values;
+    if (!A) return { error: `Matrix A: ${parsed.A.error}` };
+    if (needsRight && !B) return { error: `Matrix B: ${parsed.B.error}` };
+    const rows = A.length;
+    const columns = A[0].length;
+
+    if (operation === "transpose") return { error: null, matrix: A[0].map((_, column) => A.map((row) => row[column])) };
+    if (operation === "determinant" || operation === "inverse") {
+      if (rows !== columns) return { error: "Determinants and inverses require a square matrix." };
+      if (operation === "determinant") return { error: null, scalar: determinant(A) };
+      const inverted = inverse(A);
+      return inverted ? { error: null, matrix: inverted } : { error: "This matrix has no inverse because its determinant is zero." };
     }
-    if (A.length !== B.length || A[0].length !== B[0].length) {
-      return { error: "Addition and subtraction need matrices of the same size.", output: "" };
+    if (!B) return { error: "Enter matrix B." };
+    if (operation === "add" || operation === "subtract") {
+      if (rows !== B.length || columns !== B[0].length) return { error: "Addition and subtraction require matrices with the same dimensions." };
+      return {
+        error: null,
+        matrix: A.map((row, rowIndex) => row.map((value, columnIndex) =>
+          operation === "add" ? value + B[rowIndex][columnIndex] : value - B[rowIndex][columnIndex])),
+      };
     }
-    const rows = A.map((row, rowIndex) =>
-      row.map((value, columnIndex) => (op === "+" ? value + B[rowIndex][columnIndex] : value - B[rowIndex][columnIndex])),
-    );
-    return { error: null, output: rows.map((row) => row.join("  ")).join("\n") };
-  }, [A, B, op]);
+    if (operation === "multiply") {
+      if (columns !== B.length) return { error: "Matrix multiplication requires the columns of A to equal the rows of B." };
+      return {
+        error: null,
+        matrix: A.map((row) => B[0].map((_, columnIndex) =>
+          row.reduce((sum, value, index) => sum + value * B[index][columnIndex], 0))),
+      };
+    }
+    if (rows !== columns) return { error: "Solving a system requires a square coefficient matrix." };
+    if (B.length !== rows || B[0].length !== 1) return { error: "The constants matrix must have one column and one row per equation." };
+    const solution = solveSystem(A, B);
+    return solution
+      ? { error: null, matrix: solution }
+      : { error: "This system has no unique solution because its coefficient matrix is singular." };
+  }, [needsRight, operation, parsed]);
+
+  const renderedMatrix = result.matrix?.map((row) => row.map(displayNumber)) ?? [];
+  const copyValue = result.matrix
+    ? renderedMatrix.map((row) => row.join("\t")).join("\n")
+    : result.scalar === undefined ? "" : displayNumber(result.scalar);
 
   return (
-    <div className="grid gap-5 lg:grid-cols-2">
+    <div className="grid gap-5">
       <div className="panel p-5">
-        <Segmented
-          ariaLabel="Operation"
-          value={op}
-          onChange={setOp}
-          options={[
-            { value: "+", label: "A + B" },
-            { value: "-", label: "A − B" },
-            { value: "×", label: "A × B" },
-          ]}
-        />
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <Field label="Matrix A" hint="One row per line, values separated by spaces.">
-            <textarea className="textarea h-28" value={left} onChange={(event) => setLeft(event.target.value)} />
-          </Field>
-          <Field label="Matrix B">
-            <textarea className="textarea h-28" value={right} onChange={(event) => setRight(event.target.value)} />
-          </Field>
+        <Field label="Operation">
+          <select
+            className="select"
+            value={operation}
+            onChange={(event) => {
+              const next = event.target.value as MatrixOperation;
+              setOperation(next);
+              if (next === "solve") setRight((matrix) => resizeMatrix(matrix, left.length, 1));
+            }}
+          >
+            <option value="add">Add: A + B</option>
+            <option value="subtract">Subtract: A − B</option>
+            <option value="multiply">Multiply: A × B</option>
+            <option value="transpose">Transpose: Aᵀ</option>
+            <option value="determinant">Determinant: det(A)</option>
+            <option value="inverse">Inverse: A⁻¹</option>
+            <option value="solve">Solve system: Ax = b</option>
+          </select>
+        </Field>
+        <div className={`mt-4 grid gap-3 ${needsRight ? "lg:grid-cols-2" : ""}`}>
+          <MatrixEditor
+            label={operation === "solve" ? "Coefficients A" : "Matrix A"}
+            values={left}
+            onChange={(row, column, value) => updateCell("left", row, column, value)}
+            onResize={(rows, columns) => {
+              resize("left", rows, columns);
+              if (operation === "solve") setRight((matrix) => resizeMatrix(matrix, rows, 1));
+            }}
+          />
+          {needsRight && (
+            <MatrixEditor
+              label={operation === "solve" ? "Constants b" : "Matrix B"}
+              values={right}
+              onChange={(row, column, value) => updateCell("right", row, column, value)}
+              onResize={(rows, columns) => resize("right", rows, operation === "solve" ? 1 : columns)}
+            />
+          )}
         </div>
-        <p className="mono mt-2 text-[12px] text-ink-muted">
-          A is {A.length}×{A[0]?.length ?? 0} · B is {B.length}×{B[0]?.length ?? 0}
-        </p>
+        {operation === "solve" && (
+          <p className="mt-3 text-[12.5px] text-ink-muted">Each row is one equation: coefficient matrix A multiplied by unknowns x equals constants b.</p>
+        )}
       </div>
+
       <div className="panel p-5">
+        <p className="text-[12.5px] uppercase tracking-[0.06em] text-ink-muted">
+          {operation === "solve" ? "Solution" : operation === "determinant" ? "Determinant" : "Result"}
+        </p>
         {result.error ? (
-          <Notice tone="warn">{result.error}</Notice>
+          <div className="mt-3"><Notice tone="warn">{result.error}</Notice></div>
         ) : (
-          <>
-            <p className="text-[12.5px] uppercase tracking-[0.06em] text-ink-muted">Result</p>
-            <pre className="mono mt-2 overflow-x-auto rounded-lg border border-line bg-surface-2 p-3 text-[13px]">{result.output}</pre>
-            <div className="mt-3">
-              <CopyButton value={result.output} label="Copy matrix" />
-            </div>
-          </>
+          <div className="mt-4">
+            {result.scalar !== undefined ? (
+              <p className="text-[28px] font-medium tabular-nums">{displayNumber(result.scalar)}</p>
+            ) : result.matrix && (
+              <div className="overflow-x-auto py-1">
+                <MatrixBracket label="Calculated matrix">
+                  <div className="grid gap-x-4 gap-y-2 text-center font-mono text-[15px] tabular-nums" style={{ gridTemplateColumns: `repeat(${renderedMatrix[0]?.length ?? 1}, minmax(2rem, auto))` }}>
+                    {renderedMatrix.flatMap((row, rowIndex) => row.map((value, columnIndex) => <span key={`${rowIndex}-${columnIndex}`}>{value}</span>))}
+                  </div>
+                </MatrixBracket>
+              </div>
+            )}
+            {operation === "solve" && result.matrix && (
+              <p className="mt-3 text-[13.5px] text-ink-soft">
+                {result.matrix.map((row, index) => `x${index + 1} = ${displayNumber(row[0])}`).join(" · ")}
+              </p>
+            )}
+            <div className="mt-4"><CopyButton value={copyValue} label="Copy result" /></div>
+          </div>
         )}
       </div>
     </div>

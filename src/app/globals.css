@@ -84,6 +84,20 @@ body {
     padding-inline: 20px;
   }
 
+  @keyframes electron-shell-revolution {
+    to { transform: rotate(360deg); }
+  }
+
+  .electron-shell-orbit {
+    transform-box: view-box;
+    transform-origin: 160px 160px;
+    animation: electron-shell-revolution 24s linear infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .electron-shell-orbit { animation: none; }
+  }
+
   @media (min-width: 768px) {
     .container-page {
       padding-inline: 32px;

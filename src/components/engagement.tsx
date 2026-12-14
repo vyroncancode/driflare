@@ -13,15 +13,36 @@ export function ViewTracker() {
 
   useEffect(() => {
     if (pathname.startsWith("/analytic")) return;
-    const timer = window.setTimeout(() => {
-      void fetch("/api/view", {
+    let active = true;
+    const report = async (url: string, body?: unknown) => {
+      try {
+        const response = await fetch(url, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ path: pathname, referrer: document.referrer || null }),
+        body: body === undefined ? undefined : JSON.stringify(body),
         keepalive: true,
-      }).catch(() => undefined);
+        });
+        if (!response.ok) throw new Error(`${url} returned ${response.status}`);
+      } catch (error) {
+        console.error("Driflare analytics tracking failed", error);
+      }
+    };
+    const timer = window.setTimeout(() => {
+      void report("/api/view", { path: pathname, referrer: document.referrer || null });
     }, 700);
-    return () => window.clearTimeout(timer);
+    const heartbeat = window.setInterval(() => {
+      if (active && document.visibilityState === "visible") void report("/api/heartbeat");
+    }, 30_000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void report("/api/heartbeat");
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      window.clearInterval(heartbeat);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, [pathname]);
 
   return null;
@@ -31,6 +52,7 @@ export function LoveButton({ slug }: { slug: string }) {
   const [loves, setLoves] = useState<number | null>(null);
   const [loved, setLoved] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [voteError, setVoteError] = useState<string | null>(null);
 
   useEffect(() => {
     void apiGet<{ loves: number; loved: boolean }>(`/api/love?slug=${slug}`)
@@ -38,11 +60,12 @@ export function LoveButton({ slug }: { slug: string }) {
         setLoves(payload.loves);
         setLoved(payload.loved);
       })
-      .catch(() => undefined);
+      .catch((cause) => setVoteError(cause instanceof Error ? cause.message : "Could not load usefulness votes."));
   }, [slug]);
 
   async function toggle() {
     setBusy(true);
+    setVoteError(null);
     try {
       const payload = await apiSend<{ loves: number; loved: boolean }>("/api/love", "POST", {
         slug,
@@ -50,24 +73,29 @@ export function LoveButton({ slug }: { slug: string }) {
       });
       setLoves(payload.loves);
       setLoved(payload.loved);
+    } catch (cause) {
+      setVoteError(cause instanceof Error ? cause.message : "Could not save your vote.");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <button
-      type="button"
-      onClick={() => void toggle()}
-      disabled={busy}
-      aria-pressed={loved}
-      className={`btn btn-sm ${loved ? "border-brand bg-brand-tint text-brand" : "btn-secondary"}`}
-      title={loved ? "Remove your like" : "Tell us this tool is useful"}
-    >
-      <Icon name="heart" size={14} />
-      {loved ? "Loved" : "This is useful"}
-      {loves !== null && <span className="mono text-[11.5px] opacity-70">{loves}</span>}
-    </button>
+    <div>
+      <button
+        type="button"
+        onClick={() => void toggle()}
+        disabled={busy}
+        aria-pressed={loved}
+        className={`btn btn-sm ${loved ? "border-brand bg-brand-tint text-brand" : "btn-secondary"}`}
+        title={loved ? "Remove your like" : "Tell us this tool is useful"}
+      >
+        <Icon name="heart" size={14} />
+        {loved ? "Loved" : "This is useful"}
+        {loves !== null && <span className="mono text-[11.5px] opacity-70">{loves}</span>}
+      </button>
+      {voteError && <p className="mt-1 text-[12px] text-red-700 dark:text-red-200" role="alert">{voteError}</p>}
+    </div>
   );
 }
 

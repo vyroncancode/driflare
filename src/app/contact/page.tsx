@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ContactForm } from "@/components/contact-form";
 import { Icon } from "@/components/icons";
-import { FollowShowcase } from "@/components/follow-showcase";
 
 export const metadata: Metadata = {
   title: "Contact",
@@ -64,14 +63,8 @@ export default function ContactPage() {
           </div>
 
           <div className="panel p-5">
-            <h2 className="text-[13px] font-medium uppercase tracking-[0.06em] text-ink-muted">Follow</h2>
+            <h2 className="text-[13px] font-medium uppercase tracking-[0.06em] text-ink-muted">Privacy questions</h2>
             <p className="mt-2 text-[13px] leading-relaxed text-ink-muted">
-              Follow along to see fixes land and to vote on the next tools.
-            </p>
-            <div className="mt-3">
-              <FollowShowcase compact />
-            </div>
-            <p className="mt-3 text-[12.5px] text-ink-muted">
               Questions about data? The{" "}
               <Link href="/privacy" className="link-underline">
                 privacy note

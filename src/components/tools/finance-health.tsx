@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CopyButton, Field, Notice, Segmented, Stat } from "@/components/ui";
 
 const money = (value: number) =>
@@ -167,6 +167,8 @@ export function SalaryCalculator() {
   const [amount, setAmount] = useState("30");
   const [period, setPeriod] = useState<"hour" | "day" | "week" | "month" | "year">("hour");
   const [hours, setHours] = useState("40");
+  const resultRef = useRef<HTMLDivElement>(null);
+  const previousPeriod = useRef(period);
 
   const yearly = useMemo(() => {
     const value = num(amount);
@@ -177,6 +179,21 @@ export function SalaryCalculator() {
     if (period === "month") return value * 12;
     return value;
   }, [amount, period, hours]);
+
+  useEffect(() => {
+    if (previousPeriod.current === period) return;
+    previousPeriod.current = period;
+    if (!window.matchMedia("(max-width: 1023px)").matches) return;
+    const result = resultRef.current;
+    if (!result) return;
+    const bounds = result.getBoundingClientRect();
+    const stickyHeader = document.querySelector("header")?.getBoundingClientRect().height ?? 0;
+    if (bounds.top >= stickyHeader && bounds.bottom <= window.innerHeight) return;
+    result.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      block: "start",
+    });
+  }, [period]);
 
   return (
     <div className="grid gap-5 lg:grid-cols-2">
@@ -201,7 +218,7 @@ export function SalaryCalculator() {
           <input className="input mono" value={hours} onChange={(event) => setHours(event.target.value)} inputMode="numeric" />
         </Field>
       </div>
-      <div className="panel p-5">
+      <div ref={resultRef} className="panel scroll-mt-24 p-5">
         <div className="grid grid-cols-2 gap-3">
           <Stat label="Yearly" value={money(yearly)} />
           <Stat label="Monthly" value={money(yearly / 12)} />
