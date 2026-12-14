@@ -59,8 +59,9 @@ export function LoveButton({ slug }: { slug: string }) {
       .then((payload) => {
         setLoves(payload.loves);
         setLoved(payload.loved);
+        setVoteError(null);
       })
-      .catch((cause) => setVoteError(cause instanceof Error ? cause.message : "Could not load usefulness votes."));
+      .catch(() => setVoteError("Usefulness votes are temporarily unavailable."));
   }, [slug]);
 
   async function toggle() {
@@ -73,8 +74,8 @@ export function LoveButton({ slug }: { slug: string }) {
       });
       setLoves(payload.loves);
       setLoved(payload.loved);
-    } catch (cause) {
-      setVoteError(cause instanceof Error ? cause.message : "Could not save your vote.");
+    } catch {
+      setVoteError("Usefulness votes are temporarily unavailable. Please try again later.");
     } finally {
       setBusy(false);
     }
