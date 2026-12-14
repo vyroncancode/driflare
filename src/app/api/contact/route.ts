@@ -64,22 +64,43 @@ export async function POST(request: Request) {
     }
   }
 
-  const [row] = await db
-    .insert(contactMessages)
-    .values({
-      name: name.slice(0, 120),
-      email: email.slice(0, 200),
-      topic: topic.slice(0, 80),
-      message: message.slice(0, 5000),
-      delivered,
-    })
-    .returning();
+  let saved = false;
+  let id: string | undefined;
+
+  try {
+    const [row] = await db
+      .insert(contactMessages)
+      .values({
+        name: name.slice(0, 120),
+        email: email.slice(0, 200),
+        topic: topic.slice(0, 80),
+        message: message.slice(0, 5000),
+        delivered,
+      })
+      .returning();
+
+    saved = true;
+    id = row?.id;
+  } catch (error) {
+    console.error("[contact] Database save failed:", error);
+  }
+
+  // A database failure must not undo successful email delivery.
+  if (!delivered && !saved) {
+    return NextResponse.json(
+      { error: "We couldn't deliver or save your message. Please try again." },
+      { status: 500 },
+    );
+  }
 
   return NextResponse.json({
     ok: true,
     delivered,
-    id: row.id,
+    saved,
+    ...(id ? { id } : {}),
     inbox: INBOX,
-    note: deliveryNote,
+    note: delivered
+      ? "Your message was emailed to the Driflare team."
+      : "Your message was received and saved. Email delivery is currently unavailable.",
   });
 }
