@@ -59,8 +59,9 @@ export function LoveButton({ slug }: { slug: string }) {
       .then((payload) => {
         setLoves(payload.loves);
         setLoved(payload.loved);
+        setVoteError(null);
       })
-      .catch((cause) => setVoteError(cause instanceof Error ? cause.message : "Could not load usefulness votes."));
+      .catch(() => setVoteError("Usefulness votes are temporarily unavailable."));
   }, [slug]);
 
   async function toggle() {
@@ -73,8 +74,8 @@ export function LoveButton({ slug }: { slug: string }) {
       });
       setLoves(payload.loves);
       setLoved(payload.loved);
-    } catch (cause) {
-      setVoteError(cause instanceof Error ? cause.message : "Could not save your vote.");
+    } catch {
+      setVoteError("Usefulness votes are temporarily unavailable. Please try again later.");
     } finally {
       setBusy(false);
     }
@@ -94,7 +95,7 @@ export function LoveButton({ slug }: { slug: string }) {
         {loved ? "Loved" : "This is useful"}
         {loves !== null && <span className="mono text-[11.5px] opacity-70">{loves}</span>}
       </button>
-      {voteError && <p className="mt-1 text-[12px] text-red-700 dark:text-red-200" role="alert">{voteError}</p>}
+      {voteError && <span className="sr-only" role="status">{voteError}</span>}
     </div>
   );
 }

@@ -171,8 +171,8 @@ export async function GET(request: Request) {
   } catch (error) {
     console.error("Analytics query failed", error);
     return NextResponse.json(
-      { error: "Analytics data is unavailable. Check the database connection and apply the analytics migration." },
-      { status: 500 },
+      { error: "Analytics is unavailable. Verify the database connection and run npm run db:migrate." },
+      { status: 503 },
     );
   }
 }
