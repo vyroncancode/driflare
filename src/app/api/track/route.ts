@@ -15,8 +15,9 @@ export async function POST(request: Request) {
   const { sessionId } = await getSessionId();
   try {
     await db.insert(toolUsage).values({ sessionId, slug });
-  } catch {
-    return NextResponse.json({ ok: false });
+  } catch (error) {
+    console.error("Analytics tool-usage tracking failed", error);
+    return NextResponse.json({ error: "Could not record tool usage." }, { status: 500 });
   }
   return NextResponse.json({ ok: true });
 }

@@ -4,6 +4,81 @@ import { useMemo, useState } from "react";
 import { Field, Notice, Stat } from "@/components/ui";
 import { categoryColours, elementData } from "@/lib/elements";
 
+function ElectronShellModel({ element }: { element: (typeof elementData)[number] }) {
+  const shellCounts = element.shells.split(".").map(Number);
+  const center = 160;
+  const radii = shellCounts.map((_, index) => 42 + index * 17);
+  const nucleusParticles = Array.from({ length: Math.min(element.number, 28) }, (_, index) => {
+    const angle = index * 2.399;
+    const radius = 4 + Math.sqrt(index) * 2.5;
+    return {
+      x: center + Math.cos(angle) * radius,
+      y: center + Math.sin(angle) * radius,
+      proton: index % 2 === 0,
+    };
+  });
+
+  return (
+    <figure className="rounded-xl border border-line bg-surface-2 p-3">
+      <svg viewBox="0 0 320 320" role="img" aria-label={`${element.name} electron shells: ${shellCounts.join(", ")} electrons by shell`} className="mx-auto block h-auto w-full max-w-[18rem]">
+        <defs>
+          <radialGradient id="nucleus-fill">
+            <stop offset="0" stopColor="#f7b955" />
+            <stop offset="1" stopColor="#c85434" />
+          </radialGradient>
+        </defs>
+        {shellCounts.map((count, index) => {
+          const radius = radii[index];
+          const ry = radius * 0.58;
+          return (
+            <g
+              key={`shell-${index}`}
+              transform={`rotate(${index * 27} ${center} ${center})`}
+            >
+              <g
+                className="electron-shell-orbit"
+                style={{ animationDuration: `${18 + index * 4}s`, animationDelay: `${index * -1.7}s` }}
+              >
+                <ellipse cx={center} cy={center} rx={radius} ry={ry} fill="none" stroke="currentColor" className="text-brand/35" strokeWidth="1.2" />
+                {Array.from({ length: count }, (_, electron) => {
+                  const angle = (2 * Math.PI * electron) / count;
+                  return (
+                    <circle
+                      key={`electron-${index}-${electron}`}
+                      cx={center + radius * Math.cos(angle)}
+                      cy={center + ry * Math.sin(angle)}
+                      r="3.3"
+                      fill="currentColor"
+                      className="text-brand"
+                      stroke="var(--color-surface)"
+                      strokeWidth="1"
+                    />
+                  );
+                })}
+              </g>
+            </g>
+          );
+        })}
+        <circle cx={center} cy={center} r="23" fill="url(#nucleus-fill)" stroke="currentColor" className="text-ink-soft" strokeWidth="1" />
+        {nucleusParticles.map((particle, index) => (
+          <circle
+            key={`nucleon-${index}`}
+            cx={particle.x}
+            cy={particle.y}
+            r="2.2"
+            fill={particle.proton ? "#fff4d6" : "#6f2730"}
+            opacity="0.9"
+          />
+        ))}
+        <circle cx={center} cy={center} r="1.5" fill="#fff" />
+      </svg>
+      <figcaption className="mt-1 text-center text-[11.5px] text-ink-muted">
+        Nucleus at centre · electrons arranged in {shellCounts.length} shell{shellCounts.length === 1 ? "" : "s"}
+      </figcaption>
+    </figure>
+  );
+}
+
 export function PeriodicTable() {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(elementData[7].number);
@@ -87,12 +162,19 @@ export function PeriodicTable() {
           <Stat label="Atomic mass" value={`${element.mass} u`} />
         </div>
 
+        <div className="mt-4">
+          <ElectronShellModel element={element} />
+        </div>
+
         <div className="mt-4 rounded-lg border border-line bg-surface-2 px-3 py-2.5">
           <p className="text-[11.5px] uppercase tracking-[0.06em] text-ink-muted">Nucleus</p>
           <p className="mono mt-1 text-[13px]">
             {element.number} protons + {element.neutrons} neutrons = mass number {element.number + element.neutrons}
           </p>
-          <p className="mono mt-1 text-[13px] text-ink-soft">Electron shells: {element.shells}</p>
+          <p className="mono mt-1 text-[13px] text-ink-soft">Shell distribution: {element.shells.split(".").join(" · ")}</p>
+          <p className="mt-2 text-[12.5px] leading-relaxed text-ink-muted">
+            Electrons fill the inner shells first. The numbers show how many electrons occupy each shell, moving outward from the nucleus.
+          </p>
         </div>
 
         <div className="mt-3 rounded-lg border border-line px-3 py-2.5">

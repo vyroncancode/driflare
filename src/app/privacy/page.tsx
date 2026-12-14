@@ -21,6 +21,7 @@ const sections = [
     heading: "The anonymous session",
     body: [
       "When you use a tool that saves anything, Driflare sets a first-party cookie called driflare_sid. It contains a random identifier and nothing else — no name, no email, no fingerprint of your device.",
+      "Anonymous analytics also use a rolling first-party visit id that expires after 30 minutes of inactivity. It distinguishes visits from returning visitors and is not linked to an account.",
       "The session lets the task planner, Driflare Day, Workspace and Pocket show your own entries back to you. Deleting the cookie, or clearing your browser data, ends the session and makes that data unreachable from your browser.",
       "We do not attempt to identify anyone from a session, and we do not link sessions to other services or advertising networks.",
     ],
@@ -33,6 +34,9 @@ const sections = [
       "Driflare Pocket: a short description, an amount, a category and a date. No bank details, no account numbers, no connection to any financial institution.",
       "Driflare Pulse: the URL you checked, the HTTP status, the response time and any error message. This is what makes the availability history possible.",
       "Tool usage: which tool page was opened and when, used to build the honest \"most used\" list on the homepage.",
+      "Anonymous page-view analytics: the page path, random visitor and visit ids, referrer origin, and country code when provided by our hosting proxy. A heartbeat refreshes active-visitor counts while a page is open; activity older than two minutes is excluded.",
+      "IP addresses are not stored. Country codes are read from trusted hosting headers, and referrers are reduced to their origin so paths and query parameters are not retained.",
+      "Usefulness votes: which tools are marked useful, tied to the same anonymous visitor cookie to prevent repeat votes.",
     ],
   },
   {

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { CopyButton, Field, Notice, Stat, useLocalState } from "@/components/ui";
 import { Icon } from "@/components/icons";
+import { FractionDisplay } from "@/components/fraction-display";
 
 /* --------------------------------------------------------------------- GPA */
 
@@ -116,10 +117,20 @@ export function FractionCalculator() {
   const [op, setOp] = useState<"+" | "-" | "×" | "÷">("+");
 
   const result = useMemo(() => {
+    const values = [a, b, c, d];
+    if (values.some((value) => !/^-?\d+$/.test(value.trim()))) {
+      return { numerator: 0, denominator: 1, decimal: 0, error: "Enter whole numbers in all four fraction cells." };
+    }
     const n1 = Number(a);
-    const d1 = Number(b) || 1;
+    const d1 = Number(b);
     const n2 = Number(c);
-    const d2 = Number(d) || 1;
+    const d2 = Number(d);
+    if (![n1, d1, n2, d2].every(Number.isSafeInteger)) {
+      return { numerator: 0, denominator: 1, decimal: 0, error: "Use whole numbers within the safe calculation range." };
+    }
+    if (d1 === 0 || d2 === 0) {
+      return { numerator: 0, denominator: 1, decimal: 0, error: "A denominator cannot be zero." };
+    }
     let numerator = 0;
     let denominator = 1;
     if (op === "+") {
@@ -135,52 +146,69 @@ export function FractionCalculator() {
       numerator = n1 * d2;
       denominator = d1 * n2;
     }
-    if (denominator === 0) return { text: "Undefined", decimal: NaN, mixed: "" };
+    if (!Number.isSafeInteger(numerator) || !Number.isSafeInteger(denominator)) {
+      return { numerator: 0, denominator: 1, decimal: 0, error: "These values are too large to calculate safely." };
+    }
+    if (denominator === 0) return { numerator: 0, denominator: 1, decimal: 0, error: "Division by a fraction with a numerator of zero is undefined." };
+    const sign = denominator < 0 ? -1 : 1;
     const divisor = gcd(numerator, denominator) || 1;
-    const simpleN = numerator / divisor;
-    const simpleD = denominator / divisor;
-    const whole = Math.trunc(simpleN / simpleD);
-    const remainder = Math.abs(simpleN % simpleD);
+    const simpleN = (sign * numerator) / divisor;
+    const simpleD = Math.abs(denominator) / divisor;
     return {
-      text: simpleD === 1 ? `${simpleN}` : `${simpleN}/${simpleD}`,
       decimal: simpleN / simpleD,
-      mixed: whole !== 0 && remainder ? `${whole} ${remainder}/${Math.abs(simpleD)}` : "",
+      numerator: simpleN,
+      denominator: simpleD,
+      error: null,
     };
   }, [a, b, c, d, op]);
+  const resultText = result.denominator === 1 ? `${result.numerator}` : `${result.numerator}/${result.denominator}`;
 
   return (
     <div className="grid gap-5 lg:grid-cols-2">
       <div className="panel p-5">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1">
-            <input className="input mono w-16 text-center" value={a} onChange={(e) => setA(e.target.value)} aria-label="First numerator" />
-            <span>/</span>
-            <input className="input mono w-16 text-center" value={b} onChange={(e) => setB(e.target.value)} aria-label="First denominator" />
+        <p className="text-[13px] text-ink-muted">Enter each whole number in its own cell. The horizontal bar separates numerator and denominator.</p>
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-5">
+          <div className="grid w-24 gap-1.5">
+            <label className="sr-only" htmlFor="fraction-a-numerator">First numerator</label>
+            <input id="fraction-a-numerator" className="input mono text-center" inputMode="numeric" value={a} onChange={(e) => setA(e.target.value)} aria-label="First numerator" />
+            <span className="mx-1 border-t-2 border-ink-soft" />
+            <label className="sr-only" htmlFor="fraction-a-denominator">First denominator</label>
+            <input id="fraction-a-denominator" className="input mono text-center" inputMode="numeric" value={b} onChange={(e) => setB(e.target.value)} aria-label="First denominator" />
           </div>
-          <select className="select w-16 text-center" value={op} onChange={(e) => setOp(e.target.value as typeof op)}>
+          <select className="select w-16 text-center text-lg" value={op} onChange={(e) => setOp(e.target.value as typeof op)} aria-label="Operation">
             {["+", "-", "×", "÷"].map((value) => (
               <option key={value} value={value}>
                 {value}
               </option>
             ))}
           </select>
-          <div className="flex items-center gap-1">
-            <input className="input mono w-16 text-center" value={c} onChange={(e) => setC(e.target.value)} aria-label="Second numerator" />
-            <span>/</span>
-            <input className="input mono w-16 text-center" value={d} onChange={(e) => setD(e.target.value)} aria-label="Second denominator" />
+          <div className="grid w-24 gap-1.5">
+            <label className="sr-only" htmlFor="fraction-b-numerator">Second numerator</label>
+            <input id="fraction-b-numerator" className="input mono text-center" inputMode="numeric" value={c} onChange={(e) => setC(e.target.value)} aria-label="Second numerator" />
+            <span className="mx-1 border-t-2 border-ink-soft" />
+            <label className="sr-only" htmlFor="fraction-b-denominator">Second denominator</label>
+            <input id="fraction-b-denominator" className="input mono text-center" inputMode="numeric" value={d} onChange={(e) => setD(e.target.value)} aria-label="Second denominator" />
           </div>
         </div>
         <p className="mt-4 text-[12.5px] text-ink-muted">
-          Results are simplified automatically. Zero denominators are reported rather than guessed.
+          Fractions are simplified automatically. Mixed-number form is shown when the answer is greater than one.
         </p>
       </div>
       <div className="panel flex flex-col justify-center gap-3 p-5">
-        <Stat label="Result" value={result.text} />
-        <Stat label="Decimal" value={Number.isFinite(result.decimal) ? result.decimal.toFixed(4) : "—"} />
-        {result.mixed && <Stat label="Mixed number" value={result.mixed} />}
-        <div className="mt-2">
-          <CopyButton value={result.text} label="Copy result" />
-        </div>
+        {result.error ? (
+          <Notice tone="error">{result.error}</Notice>
+        ) : (
+          <>
+            <p className="text-[11.5px] uppercase tracking-[0.06em] text-ink-muted">Simplified answer</p>
+            <div className="flex min-h-20 items-center justify-center text-[32px] font-medium">
+              <FractionDisplay numerator={result.numerator} denominator={result.denominator} mixed />
+            </div>
+            <Stat label="Decimal" value={result.decimal.toFixed(4)} />
+            <div className="mt-2">
+              <CopyButton value={resultText} label="Copy result" />
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

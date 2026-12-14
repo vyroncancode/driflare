@@ -165,12 +165,30 @@ export const pageViews = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     sessionId: text("session_id").notNull(),
+    visitId: text("visit_id"),
     path: text("path").notNull(),
     toolSlug: text("tool_slug"),
     referrer: text("referrer"),
+    country: text("country"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("page_views_created_idx").on(table.createdAt), index("page_views_tool_idx").on(table.toolSlug)],
+  (table) => [
+    index("page_views_created_idx").on(table.createdAt),
+    index("page_views_tool_idx").on(table.toolSlug),
+    index("page_views_country_idx").on(table.country, table.createdAt),
+    index("page_views_session_created_idx").on(table.sessionId, table.createdAt),
+    index("page_views_visit_created_idx").on(table.visitId, table.createdAt),
+  ],
+);
+
+export const activeVisitors = pgTable(
+  "active_visitors",
+  {
+    sessionId: text("session_id").primaryKey(),
+    country: text("country"),
+    lastSeen: timestamp("last_seen", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("active_visitors_last_seen_idx").on(table.lastSeen)],
 );
 
 export const toolLoves = pgTable(
